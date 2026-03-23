@@ -1,0 +1,47 @@
+张三
+
+联系方式：zhangsan@email.com | 138-0000-1234 | 北京
+
+教育背景：
+- 2016-2020 清华大学 计算机科学与技术 本科
+- 2020-2023 北京大学 软件工程 硕士
+
+工作经历：
+
+2023.07 - 至今  字节跳动  高级后端工程师
+- 负责推荐系统核心服务开发，日均处理 10 亿+ 请求
+- 主导微服务架构重构，将单体应用拆分为 20+ 微服务
+- 设计并实现分布式缓存方案，QPS 提升 300%
+- 技术栈：Python, Go, Kafka, Redis, MySQL, Kubernetes
+
+2022.03 - 2023.06  美团  后端工程师（实习转正）
+- 参与外卖订单系统开发，负责订单状态机模块
+- 开发自动化测试框架，测试覆盖率从 45% 提升到 85%
+- 优化数据库查询，关键接口响应时间降低 60%
+- 技术栈：Java, Spring Boot, MyBatis, PostgreSQL
+
+技术技能：
+- 编程语言：Python（精通）, Go（熟练）, Java（熟练）, TypeScript
+- 框架：FastAPI, Django, Spring Boot, Gin
+- 数据库：MySQL, PostgreSQL, Redis, MongoDB
+- 中间件：Kafka, RabbitMQ, Elasticsearch
+- 基础设施：Docker, Kubernetes, AWS, CI/CD
+- AI/ML：了解 LLM 原理，有 RAG 应用开发经验
+
+项目经历：
+1. 智能客服系统（2024）
+   - 基于 LLM 的多轮对话客服系统
+   - 使用 RAG 技术接入知识库，准确率 92%
+   - 日均处理 50 万+ 用户咨询
+
+2. 分布式任务调度平台（2023）
+   - 支持百万级定时任务调度
+   - 设计任务分片和故障转移机制
+   - 系统可用性 99.99%
+
+开源贡献：
+- contributor of FastAPI (3 PRs merged)
+- 个人项目 star 500+
+
+证书：
+- AWS Certified Solutions Architect
