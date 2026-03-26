@@ -4,9 +4,8 @@ uvicorn[standard]==0.30.0
 python-dotenv==1.0.1
 pydantic==2.9.0
 
-# Agent Framework
-autogen-agentchat==0.4.2
-autogen-ext[openai]==0.4.2
+# Agent Framework (Microsoft Agent Framework)
+agent-framework==1.0.0rc5
 
 # File processing
 python-multipart==0.0.9

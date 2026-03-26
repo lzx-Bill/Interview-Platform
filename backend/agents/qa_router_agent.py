@@ -51,17 +51,12 @@ HR_ANSWER_PROMPT = """你是 HR 面试官，正在回答候选人的提问。
 
 async def route_candidate_question(question: str, case: InterviewCase) -> CandidateQAEntry:
     """路由候选人问题并获取回答"""
-    from autogen_agentchat.messages import TextMessage
-    from autogen_core import CancellationToken
 
     # Step 1: 路由决策
     router = create_agent("QARouterAgent", QA_ROUTER_PROMPT)
-    route_response = await router.on_messages(
-        [TextMessage(content=f"候选人提问：{question}", source="candidate")],
-        cancellation_token=CancellationToken(),
-    )
+    route_result = await router.run(f"候选人提问：{question}")
 
-    content = route_response.chat_message.content
+    content = route_result.text
     try:
         if "```json" in content:
             json_str = content.split("```json")[1].split("```")[0].strip()
@@ -99,14 +94,11 @@ async def route_candidate_question(question: str, case: InterviewCase) -> Candid
             department=case.job_description.department,
         ),
     )
-    answer_response = await answer_agent.on_messages(
-        [TextMessage(content=f"候选人提问：{question}", source="candidate")],
-        cancellation_token=CancellationToken(),
-    )
+    answer_result = await answer_agent.run(f"候选人提问：{question}")
 
     return CandidateQAEntry(
         candidate_question=question,
         qa_route=qa_route,
         route_reason=route_reason,
-        answer=answer_response.chat_message.content,
+        answer=answer_result.text,
     )

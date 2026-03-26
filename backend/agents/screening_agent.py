@@ -2,7 +2,7 @@
 
 import json
 
-from backend.agents.base import get_model_client, create_agent
+from backend.agents.base import create_agent
 from backend.models.schemas import (
     InterviewCase, ScreeningArtifact, ScreeningResult,
 )
@@ -47,16 +47,10 @@ async def run_screening(case: InterviewCase) -> ScreeningArtifact:
 
 请以 JSON 格式返回筛选结果。"""
 
-    from autogen_agentchat.messages import TextMessage
-    from autogen_core import CancellationToken
-
-    response = await agent.on_messages(
-        [TextMessage(content=user_message, source="user")],
-        cancellation_token=CancellationToken(),
-    )
+    result = await agent.run(user_message)
+    content = result.text
 
     # 解析 Agent 返回的 JSON
-    content = response.chat_message.content
     try:
         # 尝试提取 JSON 块
         if "```json" in content:

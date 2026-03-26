@@ -7,7 +7,6 @@ from backend.config import settings
 from backend.models.schemas import (
     InterviewCase, InterviewPlan, RoundSummary, QAEntry,
 )
-
 # ─── System Prompts ──────────────────────────────────────
 
 INTERVIEWER_PROMPT_TEMPLATE = """你是一位{role_desc}面试官，正在对候选人进行面试。
@@ -75,17 +74,12 @@ class InterviewRound:
                 position_title=case.job_description.title,
             ),
         )
+        self._session = self.agent.create_session()
 
     async def start(self) -> str:
         """开始面试轮次，返回第一个问题"""
-        from autogen_agentchat.messages import TextMessage
-        from autogen_core import CancellationToken
-
-        response = await self.agent.on_messages(
-            [TextMessage(content="请开始面试，提出你的第一个问题。", source="user")],
-            cancellation_token=CancellationToken(),
-        )
-        first_question = response.chat_message.content
+        result = await self.agent.run("请开始面试，提出你的第一个问题。", session=self._session)
+        first_question = result.text
         self.conversation_history.append({"role": "interviewer", "content": first_question})
         return first_question
 
@@ -93,9 +87,6 @@ class InterviewRound:
         """
         提交候选人回答，返回 (面试官回复, 是否本轮结束)
         """
-        from autogen_agentchat.messages import TextMessage
-        from autogen_core import CancellationToken
-
         self.conversation_history.append({"role": "candidate", "content": candidate_answer})
         self._exchange_count += 1
 
@@ -116,11 +107,8 @@ class InterviewRound:
             self.conversation_history.append({"role": "interviewer", "content": forced_reply})
             return forced_reply, True
 
-        response = await self.agent.on_messages(
-            [TextMessage(content=candidate_answer, source="candidate")],
-            cancellation_token=CancellationToken(),
-        )
-        reply = response.chat_message.content
+        result = await self.agent.run(candidate_answer, session=self._session)
+        reply = result.text
         self.conversation_history.append({"role": "interviewer", "content": reply})
 
         # 记录 QA
@@ -150,15 +138,8 @@ class InterviewRound:
             ROUND_SUMMARY_PROMPT.format(role_desc=self.role_desc, transcript=transcript),
         )
 
-        from autogen_agentchat.messages import TextMessage
-        from autogen_core import CancellationToken
-
-        response = await summary_agent.on_messages(
-            [TextMessage(content="请生成面试总结。", source="user")],
-            cancellation_token=CancellationToken(),
-        )
-
-        content = response.chat_message.content
+        result = await summary_agent.run("请生成面试总结。")
+        content = result.text
         try:
             if "```json" in content:
                 json_str = content.split("```json")[1].split("```")[0].strip()

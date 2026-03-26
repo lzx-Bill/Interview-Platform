@@ -61,15 +61,8 @@ async def run_decision(case: InterviewCase) -> DecisionPacket:
 
 请以 JSON 格式返回决策包。"""
 
-    from autogen_agentchat.messages import TextMessage
-    from autogen_core import CancellationToken
-
-    response = await agent.on_messages(
-        [TextMessage(content=message, source="user")],
-        cancellation_token=CancellationToken(),
-    )
-
-    content = response.chat_message.content
+    result = await agent.run(message)
+    content = result.text
     try:
         if "```json" in content:
             json_str = content.split("```json")[1].split("```")[0].strip()

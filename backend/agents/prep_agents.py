@@ -113,14 +113,8 @@ async def _run_single_prep(role: str, system_prompt: str, case: InterviewCase) -
     agent = create_agent(f"{role.capitalize()}PrepAgent", system_prompt.format(n=n))
     user_message = _build_prep_message(case)
 
-    from autogen_agentchat.messages import TextMessage
-    from autogen_core import CancellationToken
-
-    response = await agent.on_messages(
-        [TextMessage(content=user_message, source="user")],
-        cancellation_token=CancellationToken(),
-    )
-    return _parse_plan(response.chat_message.content, role)
+    result = await agent.run(user_message)
+    return _parse_plan(result.text, role)
 
 
 async def run_parallel_preparation(case: InterviewCase) -> list[InterviewPlan]:

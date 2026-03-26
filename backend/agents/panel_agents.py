@@ -1,12 +1,8 @@
-"""Phase 5: 面试官讨论 — Group Chat（固定顺序：Tech → Biz → HR → Manager，单轮）"""
+"""Phase 5: 面试官讨论 — 顺序讨论（Tech → Biz → HR → Manager，单轮）"""
 
 import json
 
-from autogen_agentchat.agents import AssistantAgent
-from autogen_agentchat.teams import RoundRobinGroupChat
-from autogen_agentchat.conditions import MaxMessageTermination
-
-from backend.agents.base import get_model_client
+from backend.agents.base import create_agent
 from backend.models.schemas import (
     InterviewCase, PanelSummary, ManagerSummary, Recommendation,
 )
@@ -86,25 +82,27 @@ MANAGER_PROMPT = """你是面试评审 Manager。
 
 
 async def run_panel_discussion(case: InterviewCase) -> tuple[list[PanelSummary], ManagerSummary]:
-    """执行面试官 Group Chat 讨论（固定顺序单轮）"""
+    """执行面试官顺序讨论（Tech → Biz → HR → Manager）"""
     round_summaries_text = _build_round_summaries_text(case)
     qa_log_text = _build_qa_log_text(case)
 
-    model_client = get_model_client()
-
-    # 创建面试官 agents
+    # 面试官角色配置
     role_configs = [
-        ("TechPanelAgent", "技术"),
-        ("BizPanelAgent", "业务"),
-        ("HRPanelAgent", "HR"),
+        ("TechPanelAgent", "技术", "tech"),
+        ("BizPanelAgent", "业务", "biz"),
+        ("HRPanelAgent", "HR", "hr"),
     ]
 
-    panel_agents = []
-    for agent_name, role_desc in role_configs:
-        agent = AssistantAgent(
-            name=agent_name,
-            model_client=model_client,
-            system_message=PANEL_PROMPT_TEMPLATE.format(
+    panel_summaries = []
+    discussion_log = []  # 累积讨论记录，让后续 agent 看到前面的发言
+
+    task_message = "请各位面试官依次发表对候选人的评价，最后由 Manager 总结。"
+
+    # 依次让每位面试官发言
+    for agent_name, role_desc, role_key in role_configs:
+        agent = create_agent(
+            agent_name,
+            PANEL_PROMPT_TEMPLATE.format(
                 role_desc=role_desc,
                 candidate_name=case.candidate.candidate_name,
                 position_title=case.job_description.title,
@@ -112,49 +110,21 @@ async def run_panel_discussion(case: InterviewCase) -> tuple[list[PanelSummary],
                 qa_log=qa_log_text,
             ),
         )
-        panel_agents.append(agent)
 
-    # 创建 Manager agent
-    manager = AssistantAgent(
-        name="ManagerAgent",
-        model_client=model_client,
-        system_message=MANAGER_PROMPT.format(
-            candidate_name=case.candidate.candidate_name,
-            position_title=case.job_description.title,
-            round_summaries=round_summaries_text,
-            qa_log=qa_log_text,
-        ),
-    )
-    panel_agents.append(manager)
+        # 构建包含之前讨论记录的上下文
+        context = task_message
+        if discussion_log:
+            previous = "\n\n".join(
+                f"【{entry['role']}面试官发言】\n{entry['content']}"
+                for entry in discussion_log
+            )
+            context = f"{task_message}\n\n## 之前的讨论记录\n{previous}\n\n请发表你的评价。"
 
-    # Group Chat: 固定顺序 Tech → Biz → HR → Manager，单轮
-    # max_messages 需包含 task 消息 + 4 位 agent 的发言 = 5
-    termination = MaxMessageTermination(max_messages=5)
-    group_chat = RoundRobinGroupChat(
-        participants=panel_agents,
-        termination_condition=termination,
-    )
+        result = await agent.run(context)
+        content = result.text
+        discussion_log.append({"role": role_desc, "content": content})
 
-    # 运行讨论
-    result = await group_chat.run(
-        task="请各位面试官依次发表对候选人的评价，最后由 Manager 总结。",
-    )
-
-    # 解析结果
-    panel_summaries = []
-    manager_summary = None
-
-    role_map = {
-        "TechPanelAgent": "tech",
-        "BizPanelAgent": "biz",
-        "HRPanelAgent": "hr",
-    }
-
-    for msg in result.messages:
-        source = msg.source
-        content = msg.content if hasattr(msg, "content") else str(msg)
-
-        # 尝试解析 JSON
+        # 解析 JSON
         try:
             if "```json" in content:
                 json_str = content.split("```json")[1].split("```")[0].strip()
@@ -166,25 +136,51 @@ async def run_panel_discussion(case: InterviewCase) -> tuple[list[PanelSummary],
         except (json.JSONDecodeError, IndexError, AttributeError):
             data = {}
 
-        if source in role_map:
-            panel_summaries.append(PanelSummary(
-                role=role_map[source],
-                summary=data.get("summary", content[:500] if isinstance(content, str) else ""),
-                strengths=data.get("strengths", []),
-                concerns=data.get("concerns", []),
-                score=float(data.get("score", 0)),
-                recommendation=Recommendation(data.get("recommendation", "hold")),
-            ))
-        elif source == "ManagerAgent":
-            manager_summary = ManagerSummary(
-                overall_recommendation=Recommendation(data.get("overall_recommendation", "hold")),
-                key_strengths=data.get("key_strengths", []),
-                key_risks=data.get("key_risks", []),
-                panel_summary=data.get("panel_summary", content[:500] if isinstance(content, str) else ""),
-                follow_up_actions=data.get("follow_up_actions", []),
-            )
+        panel_summaries.append(PanelSummary(
+            role=role_key,
+            summary=data.get("summary", content[:500] if isinstance(content, str) else ""),
+            strengths=data.get("strengths", []),
+            concerns=data.get("concerns", []),
+            score=float(data.get("score", 0)),
+            recommendation=Recommendation(data.get("recommendation", "hold")),
+        ))
 
-    if manager_summary is None:
-        manager_summary = ManagerSummary()
+    # Manager 最终总结
+    manager = create_agent(
+        "ManagerAgent",
+        MANAGER_PROMPT.format(
+            candidate_name=case.candidate.candidate_name,
+            position_title=case.job_description.title,
+            round_summaries=round_summaries_text,
+            qa_log=qa_log_text,
+        ),
+    )
+
+    previous = "\n\n".join(
+        f"【{entry['role']}面试官发言】\n{entry['content']}"
+        for entry in discussion_log
+    )
+    manager_context = f"{task_message}\n\n## 各面试官发言记录\n{previous}\n\n请做最终总结。"
+    manager_result = await manager.run(manager_context)
+    manager_content = manager_result.text
+
+    try:
+        if "```json" in manager_content:
+            json_str = manager_content.split("```json")[1].split("```")[0].strip()
+        elif "```" in manager_content:
+            json_str = manager_content.split("```")[1].split("```")[0].strip()
+        else:
+            json_str = manager_content.strip()
+        data = json.loads(json_str)
+    except (json.JSONDecodeError, IndexError, AttributeError):
+        data = {}
+
+    manager_summary = ManagerSummary(
+        overall_recommendation=Recommendation(data.get("overall_recommendation", "hold")),
+        key_strengths=data.get("key_strengths", []),
+        key_risks=data.get("key_risks", []),
+        panel_summary=data.get("panel_summary", manager_content[:500] if isinstance(manager_content, str) else ""),
+        follow_up_actions=data.get("follow_up_actions", []),
+    )
 
     return panel_summaries, manager_summary
