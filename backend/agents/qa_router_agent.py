@@ -1,8 +1,6 @@
 """Phase 4: 候选人 QA 路由 Agent"""
 
-import json
-
-from backend.agents.base import create_agent
+from backend.agents.base import create_agent, parse_json_response, run_agent_safe
 from backend.models.schemas import InterviewCase, CandidateQAEntry, QARoute
 
 QA_ROUTER_PROMPT = """你是面试 QA 环节的路由协调员。
@@ -54,19 +52,11 @@ async def route_candidate_question(question: str, case: InterviewCase) -> Candid
 
     # Step 1: 路由决策
     router = create_agent("QARouterAgent", QA_ROUTER_PROMPT)
-    route_result = await router.run(f"候选人提问：{question}")
+    content = await run_agent_safe(router, f"候选人提问：{question}")
 
-    content = route_result.text
-    try:
-        if "```json" in content:
-            json_str = content.split("```json")[1].split("```")[0].strip()
-        elif "```" in content:
-            json_str = content.split("```")[1].split("```")[0].strip()
-        else:
-            json_str = content.strip()
-        route_data = json.loads(json_str)
-    except (json.JSONDecodeError, IndexError):
-        route_data = {"qa_route": "decline", "route_reason": "路由解析失败"}
+    route_data = parse_json_response(content, fallback={
+        "qa_route": "decline", "route_reason": "路由解析失败"
+    })
 
     qa_route = QARoute(route_data.get("qa_route", "decline"))
     route_reason = route_data.get("route_reason", "")
@@ -94,11 +84,11 @@ async def route_candidate_question(question: str, case: InterviewCase) -> Candid
             department=case.job_description.department,
         ),
     )
-    answer_result = await answer_agent.run(f"候选人提问：{question}")
+    answer_text = await run_agent_safe(answer_agent, f"候选人提问：{question}")
 
     return CandidateQAEntry(
         candidate_question=question,
         qa_route=qa_route,
         route_reason=route_reason,
-        answer=answer_result.text,
+        answer=answer_text,
     )

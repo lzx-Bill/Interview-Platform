@@ -1,8 +1,6 @@
 """Phase 5: 面试官讨论 — 顺序讨论（Tech → Biz → HR → Manager，单轮）"""
 
-import json
-
-from backend.agents.base import create_agent
+from backend.agents.base import create_agent, parse_json_response, run_agent_safe
 from backend.models.schemas import (
     InterviewCase, PanelSummary, ManagerSummary, Recommendation,
 )
@@ -120,25 +118,14 @@ async def run_panel_discussion(case: InterviewCase) -> tuple[list[PanelSummary],
             )
             context = f"{task_message}\n\n## 之前的讨论记录\n{previous}\n\n请发表你的评价。"
 
-        result = await agent.run(context)
-        content = result.text
-        discussion_log.append({"role": role_desc, "content": content})
+        result_text = await run_agent_safe(agent, context)
+        discussion_log.append({"role": role_desc, "content": result_text})
 
-        # 解析 JSON
-        try:
-            if "```json" in content:
-                json_str = content.split("```json")[1].split("```")[0].strip()
-            elif "```" in content:
-                json_str = content.split("```")[1].split("```")[0].strip()
-            else:
-                json_str = content.strip()
-            data = json.loads(json_str)
-        except (json.JSONDecodeError, IndexError, AttributeError):
-            data = {}
+        data = parse_json_response(result_text)
 
         panel_summaries.append(PanelSummary(
             role=role_key,
-            summary=data.get("summary", content[:500] if isinstance(content, str) else ""),
+            summary=data.get("summary", result_text[:500] if isinstance(result_text, str) else ""),
             strengths=data.get("strengths", []),
             concerns=data.get("concerns", []),
             score=float(data.get("score", 0)),
@@ -161,19 +148,9 @@ async def run_panel_discussion(case: InterviewCase) -> tuple[list[PanelSummary],
         for entry in discussion_log
     )
     manager_context = f"{task_message}\n\n## 各面试官发言记录\n{previous}\n\n请做最终总结。"
-    manager_result = await manager.run(manager_context)
-    manager_content = manager_result.text
+    manager_content = await run_agent_safe(manager, manager_context)
 
-    try:
-        if "```json" in manager_content:
-            json_str = manager_content.split("```json")[1].split("```")[0].strip()
-        elif "```" in manager_content:
-            json_str = manager_content.split("```")[1].split("```")[0].strip()
-        else:
-            json_str = manager_content.strip()
-        data = json.loads(json_str)
-    except (json.JSONDecodeError, IndexError, AttributeError):
-        data = {}
+    data = parse_json_response(manager_content)
 
     manager_summary = ManagerSummary(
         overall_recommendation=Recommendation(data.get("overall_recommendation", "hold")),

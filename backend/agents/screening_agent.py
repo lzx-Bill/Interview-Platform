@@ -2,7 +2,7 @@
 
 import json
 
-from backend.agents.base import create_agent
+from backend.agents.base import create_agent, parse_json_response, run_agent_safe
 from backend.models.schemas import (
     InterviewCase, ScreeningArtifact, ScreeningResult,
 )
@@ -47,25 +47,13 @@ async def run_screening(case: InterviewCase) -> ScreeningArtifact:
 
 请以 JSON 格式返回筛选结果。"""
 
-    result = await agent.run(user_message)
-    content = result.text
+    content = await run_agent_safe(agent, user_message)
 
-    # 解析 Agent 返回的 JSON
-    try:
-        # 尝试提取 JSON 块
-        if "```json" in content:
-            json_str = content.split("```json")[1].split("```")[0].strip()
-        elif "```" in content:
-            json_str = content.split("```")[1].split("```")[0].strip()
-        else:
-            json_str = content.strip()
-        data = json.loads(json_str)
-    except (json.JSONDecodeError, IndexError):
-        data = {
-            "screening_result": "fail",
-            "screening_reason": f"筛选结果解析失败，原始回复：{content[:500]}",
-            "job_match_summary": "",
-        }
+    data = parse_json_response(content, fallback={
+        "screening_result": "fail",
+        "screening_reason": f"筛选结果解析失败，原始回复：{content[:500]}",
+        "job_match_summary": "",
+    })
 
     return ScreeningArtifact(
         screening_result=ScreeningResult(data.get("screening_result", "fail")),

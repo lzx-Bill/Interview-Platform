@@ -1,8 +1,6 @@
 """Phase 3: 面试 Agent（技术/业务/HR 按顺序与候选人多轮问答）"""
 
-import json
-
-from backend.agents.base import create_agent
+from backend.agents.base import create_agent, parse_json_response, run_agent_safe
 from backend.config import settings
 from backend.models.schemas import (
     InterviewCase, InterviewPlan, RoundSummary, QAEntry,
@@ -78,8 +76,9 @@ class InterviewRound:
 
     async def start(self) -> str:
         """开始面试轮次，返回第一个问题"""
-        result = await self.agent.run("请开始面试，提出你的第一个问题。", session=self._session)
-        first_question = result.text
+        first_question = await run_agent_safe(
+            self.agent, "请开始面试，提出你的第一个问题。", session=self._session
+        )
         self.conversation_history.append({"role": "interviewer", "content": first_question})
         return first_question
 
@@ -107,8 +106,7 @@ class InterviewRound:
             self.conversation_history.append({"role": "interviewer", "content": forced_reply})
             return forced_reply, True
 
-        result = await self.agent.run(candidate_answer, session=self._session)
-        reply = result.text
+        reply = await run_agent_safe(self.agent, candidate_answer, session=self._session)
         self.conversation_history.append({"role": "interviewer", "content": reply})
 
         # 记录 QA
@@ -138,18 +136,10 @@ class InterviewRound:
             ROUND_SUMMARY_PROMPT.format(role_desc=self.role_desc, transcript=transcript),
         )
 
-        result = await summary_agent.run("请生成面试总结。")
-        content = result.text
-        try:
-            if "```json" in content:
-                json_str = content.split("```json")[1].split("```")[0].strip()
-            elif "```" in content:
-                json_str = content.split("```")[1].split("```")[0].strip()
-            else:
-                json_str = content.strip()
-            data = json.loads(json_str)
-        except (json.JSONDecodeError, IndexError):
-            data = {"round_summary": content[:500], "round_findings": [], "score": None}
+        content = await run_agent_safe(summary_agent, "请生成面试总结。")
+        data = parse_json_response(content, fallback={
+            "round_summary": content[:500], "round_findings": [], "score": None
+        })
 
         return RoundSummary(
             role=self.role,

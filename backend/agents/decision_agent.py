@@ -1,8 +1,6 @@
 """Phase 6: 招聘决策 Agent — 生成最终决策包"""
 
-import json
-
-from backend.agents.base import create_agent
+from backend.agents.base import create_agent, parse_json_response, run_agent_safe
 from backend.models.schemas import (
     InterviewCase, DecisionPacket, Recommendation, ApprovalStatus,
 )
@@ -61,21 +59,11 @@ async def run_decision(case: InterviewCase) -> DecisionPacket:
 
 请以 JSON 格式返回决策包。"""
 
-    result = await agent.run(message)
-    content = result.text
-    try:
-        if "```json" in content:
-            json_str = content.split("```json")[1].split("```")[0].strip()
-        elif "```" in content:
-            json_str = content.split("```")[1].split("```")[0].strip()
-        else:
-            json_str = content.strip()
-        data = json.loads(json_str)
-    except (json.JSONDecodeError, IndexError):
-        data = {
-            "system_recommendation": "hold",
-            "candidate_notice": "你的面试正在评审中，请耐心等待。",
-        }
+    content = await run_agent_safe(agent, message)
+    data = parse_json_response(content, fallback={
+        "system_recommendation": "hold",
+        "candidate_notice": "你的面试正在评审中，请耐心等待。",
+    })
 
     return DecisionPacket(
         system_recommendation=Recommendation(data.get("system_recommendation", "hold")),

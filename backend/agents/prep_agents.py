@@ -3,7 +3,7 @@
 import asyncio
 import json
 
-from backend.agents.base import create_agent
+from backend.agents.base import create_agent, parse_json_response, run_agent_safe
 from backend.config import settings
 from backend.models.schemas import InterviewCase, InterviewPlan, InterviewQuestion
 
@@ -81,15 +81,8 @@ def _build_prep_message(case: InterviewCase) -> str:
 
 
 def _parse_plan(content: str, role: str) -> InterviewPlan:
-    try:
-        if "```json" in content:
-            json_str = content.split("```json")[1].split("```")[0].strip()
-        elif "```" in content:
-            json_str = content.split("```")[1].split("```")[0].strip()
-        else:
-            json_str = content.strip()
-        data = json.loads(json_str)
-    except (json.JSONDecodeError, IndexError):
+    data = parse_json_response(content)
+    if not data:
         return InterviewPlan(role=role, questions=[], focus_areas=[], signals_to_watch=[])
 
     questions = [
@@ -113,8 +106,8 @@ async def _run_single_prep(role: str, system_prompt: str, case: InterviewCase) -
     agent = create_agent(f"{role.capitalize()}PrepAgent", system_prompt.format(n=n))
     user_message = _build_prep_message(case)
 
-    result = await agent.run(user_message)
-    return _parse_plan(result.text, role)
+    result = await run_agent_safe(agent, user_message)
+    return _parse_plan(result, role)
 
 
 async def run_parallel_preparation(case: InterviewCase) -> list[InterviewPlan]:
