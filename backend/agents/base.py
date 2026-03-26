@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 def get_model_client() -> OpenAIChatClient:
     """获取 DeepSeek LLM 客户端（OpenAI 兼容接口）"""
     return OpenAIChatClient(
-        model=settings.DEEPSEEK_MODEL,
+        model_id=settings.DEEPSEEK_MODEL,
         api_key=settings.DEEPSEEK_API_KEY,
         base_url=settings.DEEPSEEK_BASE_URL,
     )
